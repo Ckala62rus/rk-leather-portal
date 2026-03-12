@@ -1,0 +1,11 @@
+# Пример файла для локальной разработки
+# Скопируйте этот файл в docker-compose.override.yml для кастомизации
+
+version: '3.8'
+
+services:
+  laravel:
+    environment:
+      - XDEBUG_MODE=debug,develop
+      - XDEBUG_START_WITH_REQUEST=yes
+      - APP_DEBUG=true

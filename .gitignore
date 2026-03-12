@@ -1,0 +1,14 @@
+# IDE and editors
+.idea/
+.vs/
+.vscode/
+.fleet/
+
+# Вложенные репозитории и лишние файлы
+tempplate/
+authenticate
+
+# Markdown: в репозиторий вносятся только README.md и INSTALLATION.md
+*.md
+!/README.md
+!/INSTALLATION.md

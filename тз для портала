@@ -1,0 +1,631 @@
+Наша задача следующая. Мне нужно будет написать Api на laravel для этого портала. Авторизация должна быть через Active Directory, но так как я веду разработку локально, на домашнем компьютере под windows 10, AD тут нет. Возможно для авторизации нужно будет сделать docker-compose с необходимыми контейнерами для AD.
+
+Для AD сделаем пару ролей, Laravel Administrator и Laravel User. Доступ пользователям будем выдавать путем накидывания этих двух групп. В админке будут отображаться разделы, которые доступны админу и пользователю (что бы можно было удобно настроить).
+
+Сайт будет на VueJS Inertia в составе Laravel. 
+
+
+По архитектуре.
+
+1) внедрение зависимостей будем писать через интерфейсы с сопоставлением реализации для удобного тестировани.
+2) для валидации должен быть отдельный Request класс с валидацией.
+3) в контроллер попадают отвалидированные данные, которые передаются DTO классу, который их передаст в сервисный слой.
+4) в сервисном слое мы будем писать всю логику.
+5) для работы с базой у нас должен быть слой репозитория. для каждой таблицы соответственно свой репозиторий.
+6) интерфейсы храни в отдельной дирректори, как сервисы, реквесты, респонсы.
+7) нужен так же дизайн БД с таблицами, которые будем создавать для сайта.
+8) файлы будем сохранять через библиотеку Spatie laravel media library.
+9) хотелось бы так же сохранять видео файлы в minio и отображать эти видео на сайте. видео должны хорошо пролистываться. тут подскажи, возможно нам нужно при закачивании видео от пользователя как то его конвертировать и потом сохранять в minio. приложение и minio так же будет в докере, поэтому их нужно настроить с нормальным взаимодействием. так же подскжи как пользователю вставлять видео на сайт, скорее будет ссылка, как её брать что бы пользователь мог выбрать любое видео из архива.
+10) почту мы будем отправлять через очереди. они будут работать через Redis и Laravel Horizon.
+11) для админки будет другой сайт. У нас будет сайт для фронта и сайт для админки и всё это в laravel.
+12) для просмотра логов будем использовать библиотеку opcodesio/log-viewer. ссылка на журнал логирования будет в админке. соответственно журнал логов доступен админам.
+13) логику сервисную и api будем тестировать, как положено по best practice.
+14) документацию для апи будем описывать через l5-swagger.
+15) для каждого метода контроллера, репозитория и сервиса нужно писать DOC с комментариями.
+
+как пример
+/**
+ * Update entity by id
+ * @param int $id
+ * @param array $data
+ * @return Model
+ */
+
+16) в коде должны быть подробные комментари, что бы в случае чего я смог зайти, прочитать и вспомнить в чем тут дело.
+17) все мои репозитории наследуются от абстрактного класса.
+
+<?php
+
+namespace App\Repositories;
+
+use App\Contracts\BaseRepositoryInterface;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+
+abstract class BaseRepository implements BaseRepositoryInterface
+{
+    /** @var $model Model */
+    protected Model $model;
+
+    /**
+     * Create
+     * @param array $data
+     * @return Model
+     */
+    public function create(array $data): Model
+    {
+        return $this
+            ->model
+            ->newQuery()
+            ->create($data);
+    }
+
+    /**
+     * Read
+     * @param int $id
+     * @return Model|null
+     */
+    public function getById(int $id): ?Model
+    {
+        return $this
+            ->model
+            ->newQuery()
+            ->find($id);
+    }
+
+    /**
+     * Update
+     * @param int $id
+     * @param array $data
+     * @return Model
+     */
+    public function update(int $id, array $data): Model
+    {
+        $model = $this->getById($id);
+        $model->update($data);
+
+        return $model;
+    }
+
+    /**
+     * Delete
+     * @param int $id
+     * @return bool
+     */
+    public function delete(int $id): bool
+    {
+        return $this
+            ->model
+            ->destroy($id);
+    }
+
+    /**
+     * Get all
+     * @return Collection
+     */
+    public function getAll(): Collection
+    {
+        return $this
+            ->model
+            ->all();
+    }
+
+    /**
+     *
+     * @param int $limit
+     * @return LengthAwarePaginator
+     */
+    public function getAllWithPagination(int $limit): LengthAwarePaginator
+    {
+        return $this
+            ->model
+            ->paginate(perPage: $limit);
+    }
+}
+
+а в самом репозитории я указываю, с какой моделью работает репозиторий:
+
+<?php
+
+
+namespace App\Repositories;
+
+
+use App\Contracts\CategoryVideoRepositoryInterface;
+use App\Models\CategoryVideo;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator;
+
+class CategoryVideoRepository extends BaseRepository implements CategoryVideoRepositoryInterface
+{
+    /**
+     * CategoryVideoRepository constructor.
+     */
+    public function __construct()
+    {
+        $this->model = new CategoryVideo();
+    }
+
+    /**
+     * Create category video entity
+     * @param array $data
+     * @return Model
+     */
+    public function createCategoryVideo(array $data): Model
+    {
+        return $this->create($data);
+    }
+
+    /**
+     * Get entity by id
+     * @param int $id
+     * @return Model|null
+     */
+    public function getCategoryVideoById(int $id): ?Model
+    {
+        return $this->getById($id);
+    }
+
+    /**
+     * Update entity by id
+     * @param int $id
+     * @param array $data
+     * @return Model
+     */
+    public function updateCategoryVideo(int $id, array $data): Model
+    {
+        return $this->update($id, $data);
+    }
+
+    /**
+     * Delete entity by id
+     * @param int $id
+     * @return bool
+     */
+    public function deleteCategoryVideo(int $id): bool
+    {
+        return $this->delete($id);
+    }
+
+    /**
+     * Get collection entities (retrieve all)
+     * @return Collection
+     */
+    public function getAllCategoryVideo(): Collection
+    {
+        return $this->getAll();
+    }
+
+    /**
+     * Get entities with pagination
+     * @param int $limit
+     * @return LengthAwarePaginator
+     */
+    public function getAllCategoryVideoWithPagination(int $limit): LengthAwarePaginator
+    {
+        return $this->getAllWithPagination($limit);
+    }
+}
+
+18) каждый контроллер наследуется от базового контроллера, в котором есть responce для того, что бы ответ от api был всегда по стандарту
+
+<?php
+
+namespace App\Http\Controllers;
+
+use Symfony\Component\HttpFoundation\JsonResponse;
+
+class BaseController extends Controller
+{
+    /**
+     * @OA\Info(
+     *      version="1.0.0",
+     *      title="Integration Swagger in Laravel with Bearer token",
+     *      description="Implementation of Swagger with in Laravel",
+     *      @OA\Contact(
+     *          email="admin@admin.com"
+     *      ),
+     *      @OA\License(
+     *          name="Apache 2.0",
+     *          url="http://www.apache.org/licenses/LICENSE-2.0.html"
+     *      )
+     * )
+     *
+     * @OA\Server(
+     *      url=L5_SWAGGER_CONST_HOST,
+     *      description="Demo API Server"
+     * )
+     *
+     * @OA\SecurityScheme(
+     *      securityScheme="bearerAuth",
+     *      type="http",
+     *      scheme="bearer"
+     * )
+     */
+    public function response(
+        array $data,
+        string $message = "",
+        bool $status = true,
+        int $statusCode = 200
+    ): JsonResponse
+    {
+        return response()->json([
+            'status' => $status,
+            'message' => $message,
+            'data' => $data,
+        ], $statusCode);
+    }
+}
+
+если ты считаешь, что это неправильно или можно сделать лучше, скажи!
+
+19) как будет работать vuex во vuejs. у нас будет главный модуль , в который мы будем подключать другие модули.
+
+import {createStore} from 'vuex'
+import auth from '@/store/modules/auth'
+
+export default createStore({
+    state: {},
+    getters: {},
+    mutations: {},
+    actions: {},
+    modules: {
+        auth
+    }
+})
+
+вот такие:
+
+import authApi from '@/api/auth'
+import {setItem} from '@/helpers/persistancecStorage'
+
+const state = {
+    user: null,
+    isSubmitting: false,
+    isLoginSubmit: false,
+    counter: 0,
+    isAuth: false,
+    authError: [],
+
+}
+
+export const mutationTypes = {
+    registrationStart: '[auth] registrationStart',
+    registrationStartSuccess: '[auth] registrationStartSuccess',
+    registrationFail: '[auth] registrationFail',
+
+    loginStart: '[auth] loginStart',
+    loginStartSuccess: '[auth] loginStartSuccess',
+    loginFail: '[auth] loginFail',
+
+    me: '[auth] me',
+    isAuth: '[auth] isAuth',
+    logout: '[auth] logout',
+}
+
+export const actionTypes = {
+    register: '[auth] register',
+    login: '[auth] login',
+    me: '[auth] me',
+    logout: '[auth] logout',
+}
+
+export const gettersTypes = {
+    isAuth: '[auth] auth',
+    user: '[auth] user',
+}
+
+const getters = {
+    [gettersTypes.isAuth]: (state) => state.isAuth,
+    [gettersTypes.user]: (state) => state.user
+}
+
+const mutations = {
+    ['increase']: (state) => state.counter++,
+    ['decrease']: (state) => state.counter--,
+    [mutationTypes.registrationStart]: (state) => state.isSubmitting = true,
+    [mutationTypes.registrationStartSuccess]: (state) => state.isSubmitting = false,
+    [mutationTypes.registrationFail]: (state) => state.isSubmitting = false,
+    [mutationTypes.loginStartSuccess]: (state) => state.isLoginSubmit = false,
+    [mutationTypes.me]: (state, user) => state.user = user,
+    [mutationTypes.isAuth]: (state) => state.isAuth = true,
+
+    [mutationTypes.logout](state) {
+        state.isAuth = false
+        state.user = null
+    },
+    [mutationTypes.loginFail](state, errors) {
+        state.isLoginSubmit = false
+        state.authError = errors
+    },
+    [mutationTypes.loginStart](state) {
+        state.isLoginSubmit = true
+        state.authError = []
+    },
+}
+
+const actions = {
+    ['increase']: (state) => setTimeout(() => state.commit('increase'), 1000),
+    decrease(state) {
+        state.commit('decrease')
+    },
+    [actionTypes.register](state, payload) {
+        return new Promise((resolve) => {
+            state.commit(mutationTypes.registrationStart)
+            authApi.registration(payload)
+                .then(response => {
+                    state.commit(mutationTypes.registrationStartSuccess)
+                    resolve(response) // что бы можно было получить результат во vue component
+                })
+                .catch(result => {
+                    state.commit(mutationTypes.registrationFail)
+                    resolve(result) // possible get result in vue component
+                })
+        })
+    },
+    [actionTypes.login](state, payload) {
+        return new Promise(() => {
+            state.commit(mutationTypes.loginStart)
+            authApi.login(payload)
+                .then(response => {
+                    let resp = response.data
+
+                    if (resp.code === 200) {
+                        state.commit(mutationTypes.loginStartSuccess)
+                        setItem('access_token', resp.data.access_token)
+                        state.commit(mutationTypes.isAuth)
+                        window.location = '/'
+                    }
+                    if (resp.code === 400) {
+                        state.commit(mutationTypes.loginFail, [resp.data])
+                    }
+                })
+                .catch(result => {
+                    state.commit(mutationTypes.loginFail, result.response)
+                })
+        })
+    },
+
+    [actionTypes.me](state) {
+        return new Promise(() => {
+            authApi.me()
+                .then(response => {
+                    state.commit(mutationTypes.me, response.data.data)
+                    state.commit(mutationTypes.isAuth)
+                })
+                .catch(error => {
+                    console.log('error', error)
+                })
+        })
+    },
+
+    [actionTypes.logout]() {
+        return new Promise(() => {
+            authApi.logout()
+                .then( () => {
+                    localStorage.removeItem('access_token')
+                    authApi.me()
+                        .then(response => {
+                            console.log(response)
+                        })
+                        .catch((err) => {
+                            console.log(err)
+                        })
+                })
+                .catch(err => {
+                    console.log(err)
+                })
+        })
+    }
+}
+
+export default {
+    state,
+    mutations,
+    actions,
+    getters
+}
+
+константы нужны для того, что бы не писать строковые литералы. защита от неправильного  написания. вот кстати, как будем использовать
+
+<script>
+
+import {actionTypes} from "@/store/modules/auth";
+
+export default {
+  name: "TmpLoginPage",
+  data(){
+    return {
+      form: {
+        email: 'admin2@mail.ru',
+        password: "123123",
+      },
+    }
+  },
+
+  methods: {
+    async  onSubmitLogin() {
+      await this.$store.dispatch(actionTypes.login, this.form)
+    },
+
+    goHome() {
+      window.location = '/'
+    },
+  },
+
+  mounted() {
+    // const app = document.getElementById('#app')
+    // app.className = ''
+  }
+}
+</script>
+
+20) так же для фронта будет отдельная директория api, в которой будут храниться URLs, а так же вспомогательные методы:
+
+const urls = {
+    registration: '/user/registration',
+    login: '/user/login',
+    me: '/user/me',
+    logout: '/user/logout',
+}
+
+export default urls
+
+import axios from "axios";
+import {getItem} from "@/helpers/persistancecStorage";
+
+const env = process.env
+
+axios.defaults.baseURL = env.VUE_APP_BACKEND_API
+
+axios.interceptors.request.use( config => {
+    const token = getItem('access_token')
+    config.headers.Authorization = token ? `Bearer ${token}` : ''
+    return config
+})
+
+axios.interceptors.response.use(undefined, (error) => {
+    const location = window.location.pathname
+    if (error.response.status === 401) {
+
+        if (location === '/password-reset') {
+            return
+        }
+
+        if (location !== '/login') {
+            //place your reentry code
+            localStorage.removeItem('access_token')
+            // store.dispatch('user', null)
+            delete axios.defaults.headers.common["Authorization"];
+            console.log('interceptor')
+            window.location.href = '/login';
+        }
+
+
+    }
+    return Promise.reject(error);
+});
+
+export default axios
+
+
+
+import axios from '@/api/axios'
+import urls from "@/api/urls";
+import {getItem} from "@/helpers/persistancecStorage";
+import {AxiosResponse} from "axios";
+
+/**
+ * {
+ *   "email": "admin@mail.ru",
+ *   "password": "123123",
+ *   "username": "admin"
+ * }
+ *
+ * @param credential
+ * @returns {Promise<AxiosResponse<any>>}
+ */
+const registration = (credential: any): Promise<AxiosResponse<any>> => {
+    return axios.post(urls.registration, credential)
+}
+
+const login = (credential: any) => {
+    return axios.post(urls.login, credential)
+}
+
+const me = () => {
+    return axios(urls.me, {
+        headers: {
+            'Authorization': getItem('access_token')
+        }
+    })
+}
+
+const logout = () => {
+    return axios.post(urls.logout)
+}
+
+export default {
+    registration,
+    login,
+    me,
+    logout
+}
+
+
+21) отдельно будет роутер для маршрутизации по фронту:
+
+import {createRouter, createWebHistory} from 'vue-router'
+import HomePage from "@/views/Pages/HomePage"
+import TmpForm from "@/views/Pages/Form"
+import TmpPasswordReset from "@/views/template/PasswordReset"
+
+
+const routes = [
+    {path: '/', name: 'home', component: HomePage},
+    {path: '/form', name: 'form', component: TmpForm},
+    // {path: '/password-reset', name: 'password-reset', component: TmpPasswordReset},
+    {path: '/warehouse', name: 'warehouse',  component: () => import('@/views/Warehouse.vue')},
+    {
+        path: '/login',
+        name: 'sign-in',
+        meta: { transition: 'slide-left' },
+        component: () => import('@/views/Auth/SignIn.vue'),
+        children: [
+            // {path: '', name: 'auth', component: () => import('@/views/Auth/SignIn.vue')},
+            {path: '', name: 'login', component: () => import('@/views/LoginPage.vue')},
+            {path: '/password-reset', name: 'password-reset', component: TmpPasswordReset},
+        ],
+    },
+    { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/template/Page404') },
+    // {
+    //     path: '/about',
+    //     name: 'about',
+    //     // route level code-splitting
+    //     // this generates a separate chunk (about.[hash].js) for this route
+    //     // which is lazy-loaded when the route is visited.
+    //     component: () => import(/* webpackChunkName: "about" */ '../views/AboutView.vue')
+    // }
+]
+
+const router = createRouter({
+    routes,
+    history: createWebHistory()
+})
+
+export default router
+
+что то вроде этого.
+
+22) env будет храниться в корне проекта. и при сборке контейнера он будет копироваться в laravel проект. так же этот же env мы будем использовать для параметров docker-compose. если есть вариант другой, скажи.
+
+23) для ui библиотеки будем использовать vue element ui. Если считаешь его не очень хорошим выбором, скажи, разберём альтарнативный вариант.
+
+24) для скорости сделаем кешировани через Redis, например тех же новостей, дней рождений. так же, нужно будет сделать инвалидацию кеша!
+
+25) при создании новостей, нужно выбирать соответственно категорию, что бы в случае чего, можно было отфильтроваться по категориям.
+
+26) если новость сделана сегодня, нужно ставить пометку new, это нужно для отображения бэйджиков новости.
+
+27) фронт так же нужно собирать в докере. может так же отдельный контейнер для него.
+
+28) для периодичных задач будем использовать крон. вопрос только как и куда его ставить. ставить прям в контейнере cron или запускать через воркер artisan. тут так же подскажи лучшие варианты, а я после выбиру, если что задам тебе уточняющие вопросы.
+
+29) комментарии в коде пиши на русском языке, что бы было понятно.
+
+30) для новостей делаем счётчик просмотров. я думаю будем получать ip адрес компьютера и делать например инкрементв базе данных. это нужно для вывода количества просмотров новости.
+
+31) на главной странице в первой колонке разные департаменты. у каждого есть документы и телефонная книга.
+в админке будет возможность добавить контакт. собственно возможность редактирования и удаления. CRUD.
+
+так же, в разделе документы пользователь может добавлять различные файлы. файл может быть добавлен в корень департамента, либо, польззователь создает дочернюю директорию и записывает файл туда. вложенность дирректорий может быть любая. соответственно в админке нужно будет это как то красиво выводить, что бы пользователь мог выбрать, в какую папку загруззить файл.
+
+32) дни рождения будем получать по api через SOAP, может еще как то. но должна быть возможность добавить человека и ДР самому. API пока нет.
+
+33) так же у нас есть телефонна книга и груповые номера. У нас должна быть возможность CRUD для этих сущностей.
+
+
+********************************
+разное. изучив проект ты увидешь какие сущности нужно добавить и что можно улучшить.

@@ -1,0 +1,247 @@
+version: '3.8'
+
+services:
+  # PostgreSQL база данных
+  postgres:
+    image: postgres:15.5-alpine
+    container_name: portal_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-portal_db}
+      POSTGRES_USER: ${DB_USERNAME:-portal_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-portal_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    networks:
+      - portal_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-portal_user}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis для кеширования и очередей (7.4+ поддерживает RDB format 12 в redis_data)
+  redis:
+    image: redis:7.4.7-alpine
+    container_name: portal_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redis_password}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks:
+      - portal_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # MinIO для хранения файлов и видео
+  minio:
+    image: minio/minio:RELEASE.2025-01-20T14-49-07Z
+    container_name: portal_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    networks:
+      - portal_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  # Active Directory (Samba AD)
+  ad:
+    image: nowsci/samba-domain:20260101025206
+    container_name: portal_ad
+    restart: unless-stopped
+    privileged: true  # Требуется для установки NT ACL на sysvol
+    environment:
+      TZ: Europe/Moscow
+      DOMAIN: ${AD_DOMAIN:-portal.local}
+      DOMAINPASS: ${AD_ADMIN_PASSWORD:-Admin123!}
+      DNSFORWARDER: 8.8.8.8
+      HOSTIP: 0.0.0.0
+    volumes:
+      - ad_data:/var/lib/samba
+    ports:
+      - "389:389"   # LDAP (основной порт для авторизации)
+      - "636:636"   # LDAPS
+      - "1135:135"   # RPC (изменен на 1135 из-за возможного конфликта)
+      - "1139:139"   # NetBIOS (изменен на 1139 из-за возможного конфликта)
+      - "1445:445"   # SMB (изменен на 1445 из-за конфликта с Windows SMB)
+    networks:
+      - portal_network
+    healthcheck:
+      test: ["CMD-SHELL", "smbclient -L localhost -U Administrator%${AD_ADMIN_PASSWORD:-Admin123!} || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Laravel приложение (PHP-FPM)
+  laravel:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: portal_laravel
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./backend:/var/www/html
+      - ./backend/storage:/var/www/html/storage
+      - ./backend/bootstrap/cache:/var/www/html/bootstrap/cache
+    environment:
+      - APP_ENV=${APP_ENV:-local}
+      - APP_DEBUG=${APP_DEBUG:-true}
+      - APP_KEY=base64:peuthJ+j7Bm+iEPgqmp+aCWmvx4SJ3a92EAHHWifr8g=
+      - DB_CONNECTION=pgsql
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=${DB_DATABASE:-portal_db}
+      - DB_USERNAME=${DB_USERNAME:-portal_user}
+      - DB_PASSWORD=${DB_PASSWORD:-portal_password}
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+      - REDIS_PORT=6379
+      - CACHE_DRIVER=redis
+      - SESSION_DRIVER=redis
+      - QUEUE_CONNECTION=redis
+      - MINIO_ENDPOINT=minio
+      - MINIO_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET=${MINIO_ROOT_PASSWORD:-minioadmin}
+      - MINIO_BUCKET=${MINIO_BUCKET:-portal-files}
+      - LDAP_HOST=${LDAP_HOST:-ad}
+      - LDAP_PORT=${LDAP_PORT:-636}
+      - LDAP_BASE_DN=${LDAP_BASE_DN:-dc=portal,dc=local}
+      - LDAP_USERNAME=${LDAP_USERNAME:-cn=Administrator,cn=Users,dc=portal,dc=local}
+      - LDAP_PASSWORD=${LDAP_PASSWORD:-Admin123!}
+      - LDAP_TIMEOUT=${LDAP_TIMEOUT:-5}
+      - LDAP_SSL=${LDAP_SSL:-true}
+      - LDAP_TLS=${LDAP_TLS:-false}
+      - LDAP_LOGGING=${LDAP_LOGGING:-true}
+      - XDEBUG_MODE=${XDEBUG_MODE:-debug}
+      - XDEBUG_START_WITH_REQUEST=${XDEBUG_START_WITH_REQUEST:-yes}
+      - XDEBUG_CLIENT_HOST=${XDEBUG_CLIENT_HOST:-host.docker.internal}
+      - XDEBUG_CLIENT_PORT=9003
+      - XDEBUG_IDEKEY=${XDEBUG_IDEKEY:-PHPSTORM}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - portal_network
+    ports:
+      - "9003:9003"  # Xdebug port
+
+  # Nginx веб-сервер
+  nginx:
+    image: nginx:1.25.4-alpine
+    container_name: portal_nginx
+    restart: unless-stopped
+    volumes:
+      - ./backend:/var/www/html
+      - ./docker/nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+    ports:
+      - "${APP_PORT:-80}:80"
+    depends_on:
+      - laravel
+    networks:
+      - portal_network
+
+  # Node.js для сборки фронтенда (npm run build) без установленного Node на хосте
+  node:
+    image: node:20.18-alpine
+    container_name: portal_node
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    environment:
+      - NODE_ENV=production
+    command: sh -c "npm ci && npm run build"
+    profiles:
+      - build
+
+  # Laravel Horizon для управления очередями
+  horizon:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: portal_horizon
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: php artisan horizon
+    volumes:
+      - ./backend:/var/www/html
+    environment:
+      - APP_ENV=${APP_ENV:-local}
+      - DB_CONNECTION=pgsql
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=${DB_DATABASE:-portal_db}
+      - DB_USERNAME=${DB_USERNAME:-portal_user}
+      - DB_PASSWORD=${DB_PASSWORD:-portal_password}
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+      - REDIS_PORT=6379
+      - QUEUE_CONNECTION=redis
+    depends_on:
+      - laravel
+      - redis
+    networks:
+      - portal_network
+
+  # Laravel Scheduler (для cron задач)
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: portal_scheduler
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: php artisan schedule:work
+    volumes:
+      - ./backend:/var/www/html
+    environment:
+      - APP_ENV=${APP_ENV:-local}
+      - DB_CONNECTION=pgsql
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=${DB_DATABASE:-portal_db}
+      - DB_USERNAME=${DB_USERNAME:-portal_user}
+      - DB_PASSWORD=${DB_PASSWORD:-portal_password}
+      - REDIS_HOST=redis
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+    depends_on:
+      - laravel
+    networks:
+      - portal_network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  minio_data:
+    driver: local
+  ad_data:
+    driver: local
+
+networks:
+  portal_network:
+    driver: bridge

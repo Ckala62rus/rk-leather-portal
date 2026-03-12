@@ -1,0 +1,709 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "Корпоративный портал API",
+        "description": "API для корпоративного портала ГК 'Русская кожа'",
+        "contact": {
+            "email": "admin@portal.local"
+        },
+        "license": {
+            "name": "MIT",
+            "url": "https://opensource.org/licenses/MIT"
+        },
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/",
+            "description": "API Server (относительно текущего хоста)"
+        }
+    ],
+    "paths": {
+        "/api/auth/login": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Авторизация через AD",
+                "description": "Авторизация пользователя через Active Directory",
+                "operationId": "dd51a484b7fa0f97c7680fdbde14cf5f",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "username",
+                                    "password"
+                                ],
+                                "properties": {
+                                    "username": {
+                                        "type": "string",
+                                        "example": "testuser"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "example": "password"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Успешная авторизация"
+                    },
+                    "401": {
+                        "description": "Неверные учетные данные"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/me": {
+            "get": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Получить информацию о текущем пользователе",
+                "description": "Получить информацию о текущем пользователе",
+                "operationId": "5389aaa95512ef0b6ec88f262ecee7f0",
+                "responses": {
+                    "200": {
+                        "description": "Информация о пользователе"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Выход из системы",
+                "description": "Выход из системы",
+                "operationId": "307ed0512855922b2280792376bb2095",
+                "responses": {
+                    "200": {
+                        "description": "Успешный выход"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/companies": {
+            "get": {
+                "tags": [
+                    "Companies"
+                ],
+                "summary": "Список компаний",
+                "operationId": "50d34304c64be02716977b3733c52588",
+                "responses": {
+                    "200": {
+                        "description": "Список компаний"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/director-messages": {
+            "post": {
+                "tags": [
+                    "Director Messages"
+                ],
+                "summary": "Отправить сообщение директору",
+                "description": "Отправить сообщение директору (анонимно)",
+                "operationId": "2c9d0472753b298419d4530ff6c66d9d",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "topic",
+                                    "message"
+                                ],
+                                "properties": {
+                                    "topic": {
+                                        "type": "string",
+                                        "example": "suggestion"
+                                    },
+                                    "message": {
+                                        "type": "string",
+                                        "example": "Текст сообщения"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "example": "Иван Иванов"
+                                    },
+                                    "phone": {
+                                        "type": "string",
+                                        "example": "+7 (123) 456-78-90"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "example": "user@example.com"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Сообщение успешно отправлено"
+                    }
+                }
+            }
+        },
+        "/api/v1/director-messages/unread": {
+            "get": {
+                "tags": [
+                    "Director Messages"
+                ],
+                "summary": "Получить непрочитанные сообщения",
+                "description": "Получить непрочитанные сообщения (только для администраторов)",
+                "operationId": "eae107c64ca41ebc775435192f3b78d8",
+                "responses": {
+                    "200": {
+                        "description": "Список непрочитанных сообщений"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/director-messages/{id}/read": {
+            "put": {
+                "tags": [
+                    "Director Messages"
+                ],
+                "summary": "Отметить сообщение как прочитанное",
+                "description": "Отметить сообщение как прочитанное",
+                "operationId": "000ac84a193532b4ecf221e9aa64cc50",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID сообщения",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Сообщение отмечено как прочитанное"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/gallery": {
+            "get": {
+                "tags": [
+                    "Gallery"
+                ],
+                "summary": "Список альбомов фотогалереи",
+                "operationId": "12ec555ccf8887385c5cd67c55e9a90b",
+                "responses": {
+                    "200": {
+                        "description": "Список альбомов"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/gallery/{id}": {
+            "get": {
+                "tags": [
+                    "Gallery"
+                ],
+                "summary": "Альбом по ID с фотографиями",
+                "operationId": "ea3320c2b931d7425751d82d6a276bdc",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Альбом с фото"
+                    },
+                    "404": {
+                        "description": "Не найден"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/news-categories": {
+            "get": {
+                "tags": [
+                    "News Categories"
+                ],
+                "summary": "Список категорий новостей",
+                "operationId": "9920bcf626e03b60a8c3c75c67168a8e",
+                "responses": {
+                    "200": {
+                        "description": "Категории с количеством новостей"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/news": {
+            "get": {
+                "tags": [
+                    "News"
+                ],
+                "summary": "Получить список новостей",
+                "description": "Получить список всех новостей",
+                "operationId": "7102e7d52de3772177212bc84d5a0bb2",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "description": "Номер страницы",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "description": "Количество новостей на странице",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "category_id",
+                        "in": "query",
+                        "description": "ID категории для фильтрации",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Список новостей",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "News"
+                ],
+                "summary": "Создать новость",
+                "description": "Создать новую новость",
+                "operationId": "ebb8c9c77b2439801e777624f30184f3",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "title",
+                                    "content"
+                                ],
+                                "properties": {
+                                    "title": {
+                                        "type": "string",
+                                        "example": "Заголовок новости"
+                                    },
+                                    "content": {
+                                        "type": "string",
+                                        "example": "Содержание новости"
+                                    },
+                                    "category_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "is_published": {
+                                        "type": "boolean",
+                                        "example": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Новость успешно создана"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/news/{id}": {
+            "get": {
+                "tags": [
+                    "News"
+                ],
+                "summary": "Получить новость по ID",
+                "description": "Получить новость по ID",
+                "operationId": "88238848f315105d482e7a6bd524bdfd",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID новости",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Новость найдена"
+                    },
+                    "404": {
+                        "description": "Новость не найдена"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "News"
+                ],
+                "summary": "Обновить новость",
+                "description": "Обновить новость",
+                "operationId": "f3949edccab383e3bb541222e51b71b3",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID новости",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {}
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Новость успешно обновлена"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "News"
+                ],
+                "summary": "Удалить новость",
+                "description": "Удалить новость",
+                "operationId": "d58e99bf2c4f22b1b35a894e90b36a25",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "ID новости",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Новость успешно удалена"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/phonebook": {
+            "get": {
+                "tags": [
+                    "Phonebook"
+                ],
+                "summary": "Список контактов телефонной книги",
+                "operationId": "ad6a657b70f06670fca008e58ee0a2eb",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Поиск по имени, телефону, email",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "company_id",
+                        "in": "query",
+                        "description": "ID компании для фильтрации",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Список контактов"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/phonebook-groups": {
+            "get": {
+                "tags": [
+                    "Phonebook Groups"
+                ],
+                "summary": "Список групповых номеров",
+                "operationId": "750ae914125ba430c9ae584171d492cc",
+                "responses": {
+                    "200": {
+                        "description": "Список групп с участниками"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/rktube/categories": {
+            "get": {
+                "tags": [
+                    "RkTube"
+                ],
+                "summary": "Список категорий RkTube",
+                "operationId": "f40520a6dfb147a7943738713bdb109c",
+                "responses": {
+                    "200": {
+                        "description": "Категории с количеством плейлистов"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/rktube/playlists": {
+            "get": {
+                "tags": [
+                    "RkTube"
+                ],
+                "summary": "Список плейлистов RkTube",
+                "operationId": "ad74035e5dc4f1081b1741da0b368f7e",
+                "parameters": [
+                    {
+                        "name": "category_id",
+                        "in": "query",
+                        "description": "Фильтр по категории",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Поиск по названию/описанию",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Плейлисты с превью и количеством видео"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/rktube/playlists/{id}": {
+            "get": {
+                "tags": [
+                    "RkTube"
+                ],
+                "summary": "Плейлист по ID с видео",
+                "operationId": "fa755ae7a651a3dea09b4b4a4683a900",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Плейлист с видео"
+                    },
+                    "404": {
+                        "description": "Не найден"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/useful-links": {
+            "get": {
+                "tags": [
+                    "Useful Links"
+                ],
+                "summary": "Список полезных ссылок",
+                "operationId": "8f669fc274a20e884dff7dc8add97f97",
+                "responses": {
+                    "200": {
+                        "description": "Список ссылок"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT"
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Auth",
+            "description": "Авторизация и аутентификация"
+        },
+        {
+            "name": "Companies",
+            "description": "Справочник компаний"
+        },
+        {
+            "name": "Director Messages",
+            "description": "Сообщения генеральному директору"
+        },
+        {
+            "name": "Gallery",
+            "description": "Фотогалерея — альбомы и фото"
+        },
+        {
+            "name": "News Categories",
+            "description": "Категории новостей"
+        },
+        {
+            "name": "News",
+            "description": "Операции с новостями"
+        },
+        {
+            "name": "Phonebook",
+            "description": "Телефонная книга — контакты сотрудников"
+        },
+        {
+            "name": "Phonebook Groups",
+            "description": "Групповые номера телефонов с переадресацией"
+        },
+        {
+            "name": "RkTube",
+            "description": "Корпоративное видео — категории и плейлисты"
+        },
+        {
+            "name": "Useful Links",
+            "description": "Полезные ресурсы и ссылки"
+        }
+    ],
+    "security": [
+        {
+            "bearerAuth": []
+        }
+    ]
+}
