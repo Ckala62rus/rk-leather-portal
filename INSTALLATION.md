@@ -143,6 +143,18 @@ docker-compose down -v
 docker-compose up -d ad
 ```
 
+## Git и первый пуш в GitHub
+
+В корне проекта настроены: `.gitignore` (игнорируются `.idea/`, `.vs/`, все `.md` кроме `README.md` и `INSTALLATION.md`, папка `tempplate/`). После первого коммита для отправки в пустой репозиторий:
+
+```bash
+git remote add origin https://github.com/USER/REPO.git
+git branch -M main
+git push -u origin main --tags
+```
+
+Созданные теги по выполненным задачам: `task-docker-laravel-inertia-complete`, `task-admin-crud-complete`, `task-rktube-gallery-news-video-complete`, `task-documents-users-permissions-complete`, `task-docs-production-checklist-complete`.
+
 ## Полезные команды
 
 ```bash
